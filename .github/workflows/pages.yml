@@ -1,4 +1,5 @@
-# Puts the squares of the two newest releases on GitHub Pages, each under its own name (README.md)
+# Puts the squares of the two newest releases on GitHub Pages, each under its own name (README.md).
+# Only main may publish to Pages, and a release runs on its tag: so a release starts this again on main.
 name: Publish the terrain
 
 on:
@@ -10,11 +11,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
+  start:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
