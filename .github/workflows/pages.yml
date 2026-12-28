@@ -1,0 +1,52 @@
+# Puts the squares of the two newest releases on GitHub Pages, each under its own name (README.md)
+name: Publish the terrain
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Unpack and check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir site
+          cp index.html site/
+          gh release list --exclude-drafts --exclude-pre-releases --order desc --limit 2 --json tagName --jq '.[].tagName' > tags
+          test -s tags
+          while read -r tag; do
+            gh release download "$tag" --pattern terrain.tar --output terrain.tar --clobber < /dev/null
+            python3 tools/unpack.py terrain.tar "site/$tag"
+          done < tags
+          du -sm site
+          test "$(du -sm site | cut -f1)" -lt 950   # GitHub Pages takes 1 GB
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
